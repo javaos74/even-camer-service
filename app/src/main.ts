@@ -117,7 +117,7 @@ function renderPhoneUi() {
     renderCamStatus()
   })
 
-  $('camBtn').addEventListener('click', () => fire(startLive()))
+  $('camBtn').addEventListener('click', () => fire(startLive(true)))
 
   app.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(btn =>
     btn.addEventListener('click', () => {
@@ -223,7 +223,7 @@ async function acquireImage(
       setStatus('캡처했습니다')
       return live.capture(preset)
     }
-    setStatus(`실시간 카메라를 쓸 수 없어 카메라 앱으로 촬영합니다 (${live.error})`)
+    setStatus(`실시간 카메라를 쓸 수 없어 카메라 앱으로 촬영합니다 (${live.error || '이전 시도에서 막힘'})`)
   }
 
   await glasses.showText(`[${mode.label}]\n\n휴대폰으로 사진을 찍어 주세요.`)
@@ -253,16 +253,18 @@ async function acquireImage(
 // ---------------------------------------------------------------------------
 // 실시간 카메라
 // ---------------------------------------------------------------------------
-function startLive(): Promise<boolean> {
-  return live.start(DEMO ? demoStream() : undefined)
+function startLive(force = false): Promise<boolean> {
+  return live.start(DEMO ? demoStream() : undefined, force)
 }
 
 function renderCamStatus() {
+  // 카메라 앱 모드에서는 실시간 카메라 영역 자체를 숨긴다 (예전 오류 문구가 남지 않도록)
+  $('camSection').hidden = settings.source !== 'live'
   const el = $('camStatus')
   const btn = $<HTMLButtonElement>('camBtn')
   const video = $<HTMLVideoElement>('cam')
   const text: Record<string, string> = {
-    off: settings.source === 'live' ? '꺼짐' : '꺼짐 (촬영 방식: 카메라 앱)',
+    off: live.blocked ? '사용 불가 (이전 시도에서 막힘) · 다시 시도를 누르세요' : '꺼짐',
     starting: '카메라 켜는 중…',
     live: `켜짐 · ${live.info} · 휴대폰을 대상에 겨누고 안경에서 모드를 고르세요`,
     error: `사용 불가: ${live.error}`,
@@ -271,7 +273,7 @@ function renderCamStatus() {
   el.classList.toggle('error', live.status === 'error')
   video.hidden = live.status !== 'live'
   btn.hidden = live.status === 'live' || live.status === 'starting'
-  btn.textContent = live.status === 'error' ? '다시 시도' : '카메라 켜기'
+  btn.textContent = live.status === 'error' || live.blocked ? '다시 시도' : '카메라 켜기'
 }
 
 /** 개발용 가짜 카메라 영상 (시뮬레이터에는 카메라가 없으므로) */

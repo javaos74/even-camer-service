@@ -27,7 +27,8 @@ const KEY = 'g2cam.settings'
 export const BUILD_ONLY_KEYS: (keyof Settings)[] = ['sttUrl', 'sttModel', 'visionUrl', 'visionModel']
 
 export const DEFAULT_SETTINGS: Settings = {
-  source: 'live',
+  // 기본은 카메라 앱 (0.1.0과 같은 흐름). 실시간 카메라는 Even 앱 WebView가 허용해야 동작
+  source: 'camera',
   size: 'auto',
   lang: 'ko',
   // 모델 목록: GET https://openrouter.ai/api/v1/audio/transcriptions/models

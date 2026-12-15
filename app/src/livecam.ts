@@ -6,6 +6,21 @@ import type { SizePreset } from './modes'
 
 export type LiveCamStatus = 'off' | 'starting' | 'live' | 'error'
 
+/** WebView가 권한 요청에 응답하지 않으면 getUserMedia가 끝나지 않으므로 시간 제한을 둔다 */
+const GUM_TIMEOUT_MS = 8000
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, rej) =>
+      setTimeout(
+        () => rej(Object.assign(new Error(`카메라 권한 요청에 ${ms / 1000}초 동안 응답이 없음`), { name: 'Timeout' })),
+        ms,
+      ),
+    ),
+  ])
+}
+
 /** 시작 전에 알 수 있는 실패 원인 (없으면 null) */
 export function liveCamUnsupportedReason(): string | null {
   if (!window.isSecureContext) return `보안 컨텍스트가 아님 (HTTPS 필요, 현재 ${location.protocol}//${location.host})`
@@ -35,6 +50,8 @@ function describeError(e: unknown): string {
 export class LiveCamera {
   status: LiveCamStatus = 'off'
   error = ''
+  /** 권한 거부/미지원으로 막힌 상태. 사용자가 '다시 시도'를 누르기 전까지 재시도하지 않는다 */
+  blocked = false
   private stream: MediaStream | null = null
   private starting: Promise<boolean> | null = null
 
@@ -59,9 +76,10 @@ export class LiveCamera {
     this.onChange()
   }
 
-  /** 카메라 시작. stream을 주면 그걸 쓴다 (개발용 가짜 영상) */
-  start(stream?: MediaStream): Promise<boolean> {
+  /** 카메라 시작. stream을 주면 그걸 쓴다 (개발용 가짜 영상). force면 막힌 상태여도 다시 시도 */
+  start(stream?: MediaStream, force = false): Promise<boolean> {
     if (this.status === 'live') return Promise.resolve(true)
+    if (this.blocked && !force) return Promise.resolve(false)
     this.starting ??= this.doStart(stream).finally(() => (this.starting = null))
     return this.starting
   }
@@ -75,7 +93,7 @@ export class LiveCamera {
       }
       this.stream =
         override ??
-        (await navigator.mediaDevices.getUserMedia({
+        (await withTimeout(navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
             facingMode: { ideal: 'environment' },
@@ -83,7 +101,7 @@ export class LiveCamera {
             width: { ideal: 1920 },
             height: { ideal: 1080 },
           },
-        }))
+        }), GUM_TIMEOUT_MS))
       this.video.srcObject = this.stream
       this.video.muted = true
       this.video.playsInline = true
@@ -94,11 +112,15 @@ export class LiveCamera {
         await new Promise(r => setTimeout(r, 50))
       }
       if (this.video.videoWidth === 0) throw new Error('카메라 영상이 들어오지 않습니다')
+      this.blocked = false
       this.set('live')
       return true
     } catch (e) {
       this.release()
-      const msg = (e as { name?: string }).name === 'Unsupported' ? (e as Error).message : describeError(e)
+      const name = (e as { name?: string }).name ?? ''
+      const msg = name === 'Unsupported' || name === 'Timeout' ? (e as Error).message : describeError(e)
+      // 권한 거부/미지원/무응답은 다시 시도해도 같으므로 막아 둔다
+      if (['Unsupported', 'Timeout', 'NotAllowedError', 'SecurityError', 'NotFoundError'].includes(name)) this.blocked = true
       console.warn('live camera failed:', msg)
       this.set('error', msg)
       return false
@@ -111,9 +133,10 @@ export class LiveCamera {
     this.video.srcObject = null
   }
 
+  /** 카메라를 끈다. 오류 표시도 지운다 (막힌 상태 blocked는 유지) */
   stop() {
     this.release()
-    if (this.status !== 'error') this.set('off')
+    this.set('off')
   }
 
   /** 지금 화면의 프레임을 프리셋 크기의 JPEG로 캡처 */
