@@ -1,0 +1,32 @@
+{
+  "package_id": "com.charles.g2cameraai",
+  "edition": "202601",
+  "name": "Camera AI",
+  "version": "0.1.2",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "camera",
+      "desc": "휴대폰 카메라로 사진을 찍어 AI에게 질문합니다."
+    },
+    {
+      "name": "album",
+      "desc": "앨범의 사진을 골라 AI에게 질문합니다."
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "G2 마이크로 사진에 대한 음성 질문을 입력받습니다."
+    },
+    {
+      "name": "network",
+      "desc": "OpenRouter 음성인식(STT)과 Azure OpenAI(이미지 분석)에 연결합니다.",
+      "whitelist": [
+        "https://openrouter.ai",
+        "https://charles-agent-resource.openai.azure.com",
+        "https://charles-agent-resource.services.ai.azure.com"
+      ]
+    }
+  ],
+  "supported_languages": ["ko", "en"]
+}

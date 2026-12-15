@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.ehpk
+.env
+.omc/
+.DS_Store
+.env.local
+.env.*.local
