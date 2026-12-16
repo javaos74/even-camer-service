@@ -52,8 +52,8 @@ npm install
 
 `app.json`의 `network.whitelist`에는 아래 호스트가 들어 있다. Azure 리소스를 바꾸면 whitelist도 같이 바꿔야 한다.
 - `https://openrouter.ai`
-- `https://charles-agent-resource.openai.azure.com`
-- `https://charles-agent-resource.services.ai.azure.com`
+- `https://<리소스>.openai.azure.com`
+- `https://<리소스>.services.ai.azure.com`
 
 ## 모드
 
