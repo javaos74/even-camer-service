@@ -2,7 +2,7 @@
   "package_id": "com.charles.g2cameraai",
   "edition": "202601",
   "name": "Camera AI",
-  "version": "0.1.2",
+  "version": "0.2.1",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
@@ -20,13 +20,18 @@
     },
     {
       "name": "network",
-      "desc": "OpenRouter 음성인식(STT)과 Azure OpenAI(이미지 분석)에 연결합니다.",
+      "desc": "카메라 브릿지 앱(127.0.0.1:8765), OpenRouter 음성인식(STT), Azure OpenAI(이미지 분석)에 연결합니다.",
       "whitelist": [
+        "http://localhost:8765",
+        "http://127.0.0.1:8765",
         "https://openrouter.ai",
         "https://charles-agent-resource.openai.azure.com",
         "https://charles-agent-resource.services.ai.azure.com"
       ]
     }
   ],
-  "supported_languages": ["ko", "en"]
+  "supported_languages": [
+    "ko",
+    "en"
+  ]
 }

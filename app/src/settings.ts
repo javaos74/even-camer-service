@@ -4,8 +4,12 @@
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import type { SizeSetting } from './modes'
 
-/** live = 앱 안 실시간 카메라에서 프레임 캡처, camera = 휴대폰 카메라 앱으로 촬영 */
-export type CaptureSource = 'live' | 'camera'
+/**
+ * bridge = 카메라 브릿지 앱(127.0.0.1:8765)에서 최신 프레임 받기
+ * live   = WebView getUserMedia 실시간 카메라 (Even 앱이 허용해야 동작)
+ * camera = 휴대폰 카메라 앱으로 촬영
+ */
+export type CaptureSource = 'bridge' | 'live' | 'camera'
 
 export interface Settings {
   source: CaptureSource
@@ -15,6 +19,9 @@ export interface Settings {
   sttUrl: string
   sttModel: string
   sttApiKey: string
+  // 카메라 브릿지 앱
+  bridgeUrl: string
+  bridgeToken: string
   // 이미지 분석: Azure OpenAI Responses API
   visionUrl: string
   visionModel: string
@@ -24,17 +31,19 @@ export interface Settings {
 const KEY = 'g2cam.settings'
 
 /** 저장된 값을 무시하고 항상 빌드 값을 쓰는 항목 (설정 화면에서 바꾸지 않음) */
-export const BUILD_ONLY_KEYS: (keyof Settings)[] = ['sttUrl', 'sttModel', 'visionUrl', 'visionModel']
+export const BUILD_ONLY_KEYS: (keyof Settings)[] = ['sttUrl', 'sttModel', 'visionUrl', 'visionModel', 'bridgeUrl']
 
 export const DEFAULT_SETTINGS: Settings = {
-  // 기본은 카메라 앱 (0.1.0과 같은 흐름). 실시간 카메라는 Even 앱 WebView가 허용해야 동작
-  source: 'camera',
+  // 기본은 카메라 브릿지 앱. 브릿지가 없으면 [설정]에서 '카메라 앱'으로 바꿔 쓴다
+  source: 'bridge',
   size: 'auto',
   lang: 'ko',
   // 모델 목록: GET https://openrouter.ai/api/v1/audio/transcriptions/models
   sttUrl: import.meta.env.VITE_STT_URL || 'https://openrouter.ai/api/v1/audio/transcriptions',
   sttModel: import.meta.env.VITE_STT_MODEL || 'qwen/qwen-audio-3.1-asr-flash',
   sttApiKey: import.meta.env.VITE_STT_API_KEY || '',
+  bridgeUrl: import.meta.env.VITE_BRIDGE_URL || 'http://127.0.0.1:8765',
+  bridgeToken: '',
   // 예: https://<리소스>.openai.azure.com/openai/v1 (모델 = 배포 이름)
   visionUrl: import.meta.env.VITE_VISION_URL || '',
   visionModel: import.meta.env.VITE_VISION_MODEL || 'gpt-6.2-astra',

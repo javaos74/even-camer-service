@@ -36,9 +36,11 @@ export interface SizePreset {
 }
 
 export const SIZE_PRESETS: Record<SizePresetId, SizePreset> = {
-  fast: { id: 'fast', label: '빠름 (512px, ~60KB)', maxEdge: 512, quality: 0.7, maxBytes: 60_000, detail: 'low' },
-  balanced: { id: 'balanced', label: '균형 (1024px, ~180KB)', maxEdge: 1024, quality: 0.75, maxBytes: 180_000, detail: 'auto' },
-  high: { id: 'high', label: '고화질 (1568px, ~400KB)', maxEdge: 1568, quality: 0.8, maxBytes: 400_000, detail: 'high' },
+  // OpenAI 계열 비전 모델 기준: low detail = 512px, high detail = 짧은 변 768px로 축소해서 처리.
+  // 그보다 크게 보내면 품질은 같고 업로드만 느려진다.
+  fast: { id: 'fast', label: '빠름 (512px, ~50KB)', maxEdge: 512, quality: 0.7, maxBytes: 50_000, detail: 'low' },
+  balanced: { id: 'balanced', label: '균형 (768px, ~100KB)', maxEdge: 768, quality: 0.75, maxBytes: 100_000, detail: 'auto' },
+  high: { id: 'high', label: '고화질 (1024px, ~180KB)', maxEdge: 1024, quality: 0.8, maxBytes: 180_000, detail: 'high' },
 }
 
 export function resolvePreset(setting: SizeSetting, mode: Mode): SizePreset {

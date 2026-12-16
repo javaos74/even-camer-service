@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_VISION_URL?: string
   readonly VITE_VISION_MODEL?: string
   readonly VITE_VISION_API_KEY?: string
+  readonly VITE_BRIDGE_URL?: string
 }
 
 interface ImportMeta {

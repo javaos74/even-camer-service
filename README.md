@@ -26,6 +26,8 @@ Even Realities G2용 앱. 휴대폰 카메라로 사진을 찍으면 선택한 �
 | `app/src/llm.ts` | `transcribe()` (OpenRouter STT), `analyzeImage()` (Azure Responses API) |
 | `app/src/prompts.ts` | 모드별 시스템 프롬프트 |
 | `app/src/modes.ts` | **모드 프리셋**과 **이미지 크기 프리셋** |
+| `app/src/bridgecam.ts` | 카메라 브릿지 앱 클라이언트 (`/health`, `/frame`) |
+| `bridge-android/` | 카메라 브릿지 Android 앱 (CameraX, Foreground Service, 로컬 HTTP 서버) |
 | `app/src/livecam.ts` | 실시간 카메라 (getUserMedia 미리보기, 프레임 캡처, 실패 사유 진단) |
 | `app/src/capture.ts` | 원본 사진 → 긴 변 축소 + JPEG 재압축 (목표 용량을 넘으면 품질을 단계적으로 낮춤) |
 | `app/src/audio.ts` | 안경 마이크 PCM(16kHz) → WAV, 최대 12초 |
@@ -67,9 +69,9 @@ npm install
 
 | 프리셋 | 긴 변 | 목표 용량 | detail |
 |---|---|---|---|
-| 빠름 | 512px | ~60KB | low |
-| 균형 | 1024px | ~180KB | auto |
-| 고화질 | 1568px | ~400KB | high |
+| 빠름 | 512px | ~50KB | low |
+| 균형 | 768px | ~100KB | auto |
+| 고화질 | 1024px | ~180KB | high |
 | 자동 | 모드별 추천값 사용 | | |
 
 12MP 원본(수 MB)을 보통 15~200KB로 줄인다. Responses API는 이미지를 base64 data URL로 받기 때문에 실제 전송량은 이보다 약 33% 많다.
@@ -78,12 +80,11 @@ npm install
 
 | 방식 | 동작 | 조건 |
 |---|---|---|
-| **실시간 카메라** | 휴대폰 앱 화면에 후면 카메라를 띄워 두고, 안경에서 모드를 고르는 순간의 프레임을 캡처. 카메라 앱 전환 없음 (탭 → 요청 약 0.2초) | HTTPS와 Even 앱 WebView의 카메라 허용 |
-| 카메라 앱 (기본) | SDK `captureImageFromCamera()`로 휴대폰 카메라 앱을 열어 촬영 | 없음 |
+| **카메라 브릿지 앱** (기본) | 휴대폰에서 실행 중인 `bridge-android` 앱이 후면 카메라 최신 프레임을 `127.0.0.1:8765`로 제공. 안경을 탭하면 즉시 캡처되고, 크기 프리셋도 브릿지가 적용 | 브릿지 앱 설치·시작, [설정]에 브릿지 토큰 입력 |
+| 카메라 앱 | SDK `captureImageFromCamera()`로 휴대폰 카메라 앱을 열어 촬영 | 없음 (Fold 커버 화면에서는 실패) |
+| 실시간 카메라 (WebView) | WebView `getUserMedia` 미리보기에서 캡처 | Even 앱이 WebView 카메라를 허용해야 함 (현재 `NotAllowedError`) |
 
-- 실시간 카메라를 쓸 수 없으면 사유를 휴대폰 화면에 표시하고 카메라 앱 방식으로 자동 전환한다.
-- 카메라 앱이 사진 없이 돌아오면 걸린 시간과 앱 전환 횟수를 함께 표시한다. 폴더블 커버 화면 문제 진단용이다.
-- 앱이 백그라운드로 가면 카메라를 끄고, 돌아오면 다시 켠다.
+브릿지 앱은 [bridge-android/README.md](bridge-android/README.md)를 참고한다.
 
 ## 실행
 

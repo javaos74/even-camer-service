@@ -97,9 +97,9 @@ export class LiveCamera {
           audio: false,
           video: {
             facingMode: { ideal: 'environment' },
-            // 고화질 프리셋(1568px)까지 쓸 수 있도록 FHD를 요청. 기기가 안 되면 알아서 낮춘다
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            // 고화질 프리셋(긴 변 1024px)에 충분한 크기. 기기가 안 되면 알아서 맞춘다
+            width: { ideal: 1280 },
+            height: { ideal: 960 },
           },
         }), GUM_TIMEOUT_MS))
       this.video.srcObject = this.stream

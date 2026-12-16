@@ -8,6 +8,7 @@ import {
 import { MAX_RECORD_SEC, PcmRecorder } from './audio'
 import { formatBytes, prepareImage, type PreparedImage } from './capture'
 import { LiveCamera } from './livecam'
+import { bridgeHealth, captureFromBridge } from './bridgecam'
 import { analyzeImage, transcribe } from './llm'
 import { enqueue, Glasses } from './glasses'
 import { MODES, resolvePreset, SIZE_PRESETS, type Mode, type SizePreset, type SizeSetting } from './modes'
@@ -21,6 +22,11 @@ let settings: Settings = await loadSettings(bridge)
 
 // 개발용: 시뮬레이터는 카메라/앨범을 지원하지 않으므로 ?demo=1 이면 테스트 이미지를 쓴다 (vite dev 서버에서만)
 const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo')
+// 개발용: ?bridgeToken=XXXX 로 브릿지 토큰 지정 (vite dev 서버에서만)
+if (import.meta.env.DEV) {
+  const t = new URLSearchParams(location.search).get('bridgeToken')
+  if (t) settings.bridgeToken = t
+}
 
 // ---------------------------------------------------------------------------
 // 상태
@@ -43,12 +49,17 @@ let live: LiveCamera
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 /** 설정 화면에서 입력하는 항목은 API 키뿐이다 (URL·모델은 빌드 값 고정) */
-const TEXT_FIELDS = ['visionApiKey', 'sttApiKey'] as const
+const TEXT_FIELDS = ['bridgeToken', 'visionApiKey', 'sttApiKey'] as const
 
 function renderPhoneUi() {
   const app = $('app')
   app.innerHTML = `
     <h1>Camera AI</h1>
+    <section id="bridgeSection">
+      <h2>카메라 브릿지</h2>
+      <p id="bridgeStatus" class="info">확인 중…</p>
+      <button id="bridgeBtn">연결 확인</button>
+    </section>
     <section id="camSection">
       <h2>실시간 카메라</h2>
       <video id="cam" playsinline muted autoplay></video>
@@ -70,8 +81,9 @@ function renderPhoneUi() {
       <h2>설정</h2>
       <label>촬영 방식
         <select id="source">
-          <option value="live">실시간 카메라 (안경 탭 즉시 캡처)</option>
+          <option value="bridge">카메라 브릿지 앱 (안경 탭 즉시 캡처)</option>
           <option value="camera">카메라 앱으로 촬영</option>
+          <option value="live">실시간 카메라 (WebView, Even 앱 허용 필요)</option>
         </select>
       </label>
       <label>이미지 크기
@@ -84,6 +96,11 @@ function renderPhoneUi() {
         <select id="lang">
           ${Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
         </select>
+      </label>
+      <h3>카메라 브릿지</h3>
+      <p class="info">${settings.bridgeUrl}</p>
+      <label>브릿지 토큰 (브릿지 앱 화면에 표시됨)
+        <input id="bridgeToken" type="text" autocomplete="off" autocapitalize="characters" placeholder="ABCD..." />
       </label>
       <h3>이미지 분석 · Azure OpenAI</h3>
       <p class="info">${settings.visionUrl || '(URL 없음: .env.local의 VITE_VISION_URL)'}<br/>배포: ${settings.visionModel || '-'}</p>
@@ -115,9 +132,11 @@ function renderPhoneUi() {
     if (settings.source === 'live') fire(startLive())
     else live.stop()
     renderCamStatus()
+    fire(checkBridge())
   })
 
   $('camBtn').addEventListener('click', () => fire(startLive(true)))
+  $('bridgeBtn').addEventListener('click', () => fire(checkBridge()))
 
   app.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(btn =>
     btn.addEventListener('click', () => {
@@ -217,6 +236,12 @@ async function acquireImage(
   fromAlbum: boolean,
   signal: AbortSignal,
 ): Promise<PreparedImage | null> {
+  if (!fromAlbum && settings.source === 'bridge') {
+    const img = await captureFromBridge(settings.bridgeUrl, settings.bridgeToken, preset, signal)
+    setStatus('브릿지에서 캡처했습니다')
+    return img
+  }
+
   if (!fromAlbum && settings.source === 'live') {
     if (!live.ready) await startLive()
     if (live.ready) {
@@ -274,6 +299,26 @@ function renderCamStatus() {
   video.hidden = live.status !== 'live'
   btn.hidden = live.status === 'live' || live.status === 'starting'
   btn.textContent = live.status === 'error' || live.blocked ? '다시 시도' : '카메라 켜기'
+}
+
+// ---------------------------------------------------------------------------
+// 카메라 브릿지 앱
+// ---------------------------------------------------------------------------
+async function checkBridge() {
+  const el = $('bridgeStatus')
+  $('bridgeSection').hidden = settings.source !== 'bridge'
+  if (settings.source !== 'bridge') return
+  el.classList.remove('error')
+  el.textContent = '확인 중…'
+  try {
+    const h = await bridgeHealth(settings.bridgeUrl)
+    const cam = h.camera === 'running' ? `카메라 ${h.width}×${h.height}` : `카메라 ${h.camera}`
+    el.textContent = `연결됨 · v${h.version} · ${cam}` + (settings.bridgeToken ? '' : ' · [설정]에 토큰을 입력하세요')
+    el.classList.toggle('error', h.camera !== 'running' || !settings.bridgeToken)
+  } catch (e) {
+    el.textContent = `연결 안 됨: ${e instanceof Error ? e.message : e}`
+    el.classList.add('error')
+  }
 }
 
 /** 개발용 가짜 카메라 영상 (시뮬레이터에는 카메라가 없으므로) */
@@ -477,3 +522,4 @@ if (!settings.visionUrl) setStatus('Azure OpenAI URL이 빌드에 없습니다 (
 else if (!settings.visionApiKey) setStatus('먼저 아래 [설정]에서 Azure OpenAI API 키를 입력하세요.')
 else if (!settings.sttApiKey) setStatus('음성 질문을 쓰려면 [설정]에서 OpenRouter API 키를 입력하세요.')
 if (settings.source === 'live') fire(startLive())
+fire(checkBridge())
