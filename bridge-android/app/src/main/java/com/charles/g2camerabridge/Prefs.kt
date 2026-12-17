@@ -8,12 +8,21 @@ object Prefs {
     const val PORT = 8765
     private const val FILE = "bridge"
     private const val KEY_TOKEN = "token"
+    private const val KEY_ZOOM = "zoom"
     private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // 헷갈리는 글자(0/O, 1/I) 제외
 
     fun token(context: Context): String {
         val sp = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         sp.getString(KEY_TOKEN, null)?.let { return it }
         return newToken(context)
+    }
+
+    /** 카메라 줌 (0=최소 ~ 1=최대, CameraX linear zoom) */
+    fun zoom(context: Context): Float =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getFloat(KEY_ZOOM, 0f)
+
+    fun setZoom(context: Context, linear: Float) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putFloat(KEY_ZOOM, linear).apply()
     }
 
     fun newToken(context: Context): String {

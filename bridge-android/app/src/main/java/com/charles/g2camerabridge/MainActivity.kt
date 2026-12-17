@@ -17,14 +17,16 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 
 /**
- * 브릿지 제어 화면: 권한 요청, 서비스 시작/정지, 토큰 표시, 캡처 프레임 미리보기.
+ * 브릿지 제어 화면: 권한 요청, 서비스 시작/정지, 캡처 프레임 미리보기(줌 슬라이더), 토큰 표시.
  * (의존성을 줄이려고 XML/Compose 없이 코드로 화면을 만든다)
  */
 class MainActivity : Activity() {
@@ -34,6 +36,8 @@ class MainActivity : Activity() {
     private lateinit var preview: ImageView
     private lateinit var startBtn: Button
     private lateinit var stopBtn: Button
+    private lateinit var zoomBar: SeekBar
+    private lateinit var zoomLabel: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
@@ -75,6 +79,9 @@ class MainActivity : Activity() {
         buttons.addView(stopBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         root.addView(buttons, lp(top = 8))
 
+        root.addView(text("캡처 미리보기 (휴대폰을 대상에 겨누세요)", 13f, Color.GRAY), lp(top = 20))
+        root.addView(buildPreview(), lp(top = 4))
+
         root.addView(text("브릿지 토큰 (Camera AI 앱 [설정]에 입력)", 13f, Color.GRAY), lp(top = 20))
         tokenView = text(Prefs.token(this), 26f, bold = true).apply {
             typeface = Typeface.MONOSPACE
@@ -93,14 +100,6 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         root.addView(tokenButtons)
 
-        root.addView(text("캡처 미리보기 (휴대폰을 대상에 겨누세요)", 13f, Color.GRAY), lp(top = 20))
-        preview = ImageView(this).apply {
-            adjustViewBounds = true
-            setBackgroundColor(Color.BLACK)
-            minimumHeight = dp(160)
-        }
-        root.addView(preview, lp(top = 4))
-
         root.addView(text(
             "· 시작은 이 화면에서 해야 합니다 (Android 정책). 시작 후에는 다른 앱으로 가도 계속 동작합니다.\n" +
                 "· 서비스가 꺼지지 않도록 배터리 최적화에서 이 앱을 '제한 없음'으로 두세요.\n" +
@@ -113,6 +112,57 @@ class MainActivity : Activity() {
         }, lp(top = 4))
 
         return ScrollView(this).apply { addView(root) }
+    }
+
+    /** 미리보기 이미지 + 그 위(하단)에 겹친 줌 슬라이더 */
+    private fun buildPreview(): FrameLayout {
+        val frame = FrameLayout(this)
+        preview = ImageView(this).apply {
+            adjustViewBounds = true
+            setBackgroundColor(Color.BLACK)
+            minimumHeight = dp(160)
+        }
+        frame.addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.argb(0x88, 0, 0, 0))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+        bar.addView(text("−", 22f, Color.WHITE, bold = true).apply {
+            setPadding(dp(6), 0, dp(6), 0)
+            setOnClickListener { stepZoom(-10) }
+        })
+        zoomBar = SeekBar(this).apply {
+            max = 100
+            progress = (Prefs.zoom(this@MainActivity) * 100).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    if (fromUser) BridgeService.setZoom(this@MainActivity, p / 100f)
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }
+        bar.addView(zoomBar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(text("+", 22f, Color.WHITE, bold = true).apply {
+            setPadding(dp(6), 0, dp(6), 0)
+            setOnClickListener { stepZoom(10) }
+        })
+        zoomLabel = text("1.0×", 14f, Color.WHITE, bold = true).apply {
+            minWidth = dp(48)
+            gravity = Gravity.END
+        }
+        bar.addView(zoomLabel)
+        frame.addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        return frame
+    }
+
+    private fun stepZoom(delta: Int) {
+        if (!zoomBar.isEnabled) return
+        zoomBar.progress = (zoomBar.progress + delta).coerceIn(0, 100)
+        BridgeService.setZoom(this, zoomBar.progress / 100f)
     }
 
     private fun onStartClicked() {
@@ -153,6 +203,8 @@ class MainActivity : Activity() {
         )
         startBtn.isEnabled = s == BridgeService.Status.STOPPED || s == BridgeService.Status.ERROR
         stopBtn.isEnabled = !startBtn.isEnabled
+        zoomBar.isEnabled = s == BridgeService.Status.RUNNING
+        zoomLabel.text = BridgeService.zoomRatio?.let { String.format("%.1f×", it) } ?: "—"
         if (bmp != null && s == BridgeService.Status.RUNNING) preview.setImageBitmap(bmp) else preview.setImageDrawable(null)
     }
 

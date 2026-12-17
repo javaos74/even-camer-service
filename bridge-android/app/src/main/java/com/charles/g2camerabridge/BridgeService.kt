@@ -13,6 +13,7 @@ import android.util.Log
 import android.util.Size
 import android.view.OrientationEventListener
 import android.view.Surface
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -35,6 +36,7 @@ class BridgeService : LifecycleService() {
     private var server: BridgeHttpServer? = null
     private var analysis: ImageAnalysis? = null
     private var cameraProvider: ProcessCameraProvider? = null
+    private var camera: Camera? = null
     private lateinit var analyzerExecutor: ExecutorService
     private var orientationListener: OrientationEventListener? = null
     @Volatile private var lastFrameAt = 0L
@@ -42,6 +44,7 @@ class BridgeService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         analyzerExecutor = Executors.newSingleThreadExecutor()
+        instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -100,7 +103,9 @@ class BridgeService : LifecycleService() {
                 ia.setAnalyzer(analyzerExecutor, ::onFrame)
                 analysis = ia
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, ia)
+                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, ia).also {
+                    it.cameraControl.setLinearZoom(Prefs.zoom(this))
+                }
                 startOrientationTracking(ia)
                 setStatus(Status.RUNNING)
             } catch (e: Exception) {
@@ -148,6 +153,8 @@ class BridgeService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
+        camera = null
         orientationListener?.disable()
         server?.stop()
         server = null
@@ -202,6 +209,19 @@ class BridgeService : LifecycleService() {
             status = s
             error = err
             if (err.isNotEmpty()) Log.w(TAG, err)
+        }
+
+        @Volatile private var instance: BridgeService? = null
+
+        /** 현재 줌 배율 (예: 1.0, 2.5). 카메라가 꺼져 있으면 null */
+        val zoomRatio: Float?
+            get() = instance?.camera?.cameraInfo?.zoomState?.value?.zoomRatio
+
+        /** 줌 설정. linear는 0(최소)~1(최대). 저장해 두었다가 다음 시작 때도 적용한다 */
+        fun setZoom(context: Context, linear: Float) {
+            val v = linear.coerceIn(0f, 1f)
+            Prefs.setZoom(context, v)
+            instance?.camera?.cameraControl?.setLinearZoom(v)
         }
 
         fun start(context: Context) {
